@@ -2,7 +2,7 @@ const env = (key: string, fallback = ""): string => process.env[key] ?? fallback
 const port = (key: string, fallback: number): number => Number(process.env[key] ?? fallback);
 
 export const PORT = port("PORT", 8899);
-export const NAS_HOST = env("NAS_HOST", "192.168.1.3");
+export const NAS_HOST = env("NAS_HOST", "192.168.1.100");
 export const WEB_DIST = env("WEB_DIST", "public");
 export const TIMEOUT_MS = 10_000;
 

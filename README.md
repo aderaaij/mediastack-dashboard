@@ -39,7 +39,7 @@ Service quirks handled in the BFF (ported from mcp-mediastack):
 ## Deployment (Synology)
 
 Image is published to `ghcr.io/aderaaij/mediastack-dashboard:latest` on push to main.
-Add to `/volume1/docker/appdata/docker-compose.yml`:
+Add to your stack's `docker-compose.yml`:
 
 ```yaml
   mediastack-dashboard:
@@ -54,7 +54,7 @@ Add to `/volume1/docker/appdata/docker-compose.yml`:
       - 8899:8899
     network_mode: synobridge
     environment:
-      - NAS_HOST=192.168.1.3
+      - NAS_HOST=192.168.1.100
       - SONARR_API_KEY=${MCP_SONARR_API_KEY}
       - RADARR_API_KEY=${MCP_RADARR_API_KEY}
       - SABNZBD_API_KEY=${MCP_SABNZBD_API_KEY}
@@ -67,4 +67,4 @@ Add to `/volume1/docker/appdata/docker-compose.yml`:
 ```
 
 Then `docker-compose up -d mediastack-dashboard` and open
-`http://ardenvault.tail38e03e.ts.net:8899`.
+`http://<your-nas-host>:8899` (LAN IP or Tailscale MagicDNS name).
