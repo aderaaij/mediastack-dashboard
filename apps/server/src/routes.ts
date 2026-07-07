@@ -2,10 +2,19 @@ import { Hono } from "hono";
 import type {
   CalendarEntry,
   CalendarResponse,
+  ContainerHealth,
+  ContainerInfo,
+  ContainersResponse,
   DiskResponse,
+  HistoryEntry,
+  HistoryResponse,
+  LogsListResponse,
+  LogTailResponse,
   OverviewResponse,
   QueueResponse,
+  RequestsResponse,
   ServiceStatus,
+  SpeedHistoryResponse,
   SweepCounts,
   SweepResponse,
   VpnStatus,
@@ -22,7 +31,11 @@ import {
 import { gluetunPublicIp } from "./clients/gluetun.js";
 import { sabApi, type SabQueueData } from "./clients/sabnzbd.js";
 import { qbitGet, type QbitTorrent, type QbitTransferInfo } from "./clients/qbittorrent.js";
-import { seerrStatus } from "./clients/seerr.js";
+import { seerrPendingRequests, seerrStatus } from "./clients/seerr.js";
+import { containerLogs, containerStats, listContainers } from "./clients/docker.js";
+import { listLogFiles, tailLogFile } from "./clients/logfiles.js";
+import { getSpeedSamples } from "./speed.js";
+import { actions } from "./actions.js";
 
 export const api = new Hono();
 
@@ -271,3 +284,150 @@ api.get("/sweep", async (c) => {
     series: counts(sonarrTags, "seriesIds"),
   } satisfies SweepResponse);
 });
+
+function parseHealth(status: string): ContainerHealth {
+  if (status.includes("(healthy)")) return "healthy";
+  if (status.includes("(unhealthy)")) return "unhealthy";
+  if (status.includes("(health: starting)")) return "starting";
+  return "none";
+}
+
+api.get("/containers", async (c) => {
+  const list = await listContainers();
+  const containers: ContainerInfo[] = await Promise.all(
+    list.map(async (ct) => {
+      const running = ct.State === "running";
+      const stats = running
+        ? await containerStats(ct.Id).catch(() => ({ cpuPct: null, memBytes: null }))
+        : { cpuPct: null, memBytes: null };
+      return {
+        id: ct.Id.slice(0, 12),
+        name: ct.Names[0]?.replace(/^\//, "") ?? ct.Id.slice(0, 12),
+        image: ct.Image,
+        state: ct.State,
+        health: parseHealth(ct.Status),
+        status: ct.Status,
+        ...stats,
+      };
+    }),
+  );
+  const rank = (ct: ContainerInfo) => (ct.health === "unhealthy" ? 0 : ct.state !== "running" ? 1 : 2);
+  containers.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  return c.json({ containers } satisfies ContainersResponse);
+});
+
+api.get("/logs", async (c) => {
+  const [files, containers] = await Promise.all([
+    listLogFiles().catch(() => []),
+    listContainers().catch(() => []),
+  ]);
+  return c.json({
+    sources: [
+      ...files.map((f) => ({ kind: "file" as const, name: f.name, sizeBytes: f.sizeBytes, modifiedAt: f.modifiedAt })),
+      ...containers
+        .filter((ct) => ct.State === "running")
+        .map((ct) => ({ kind: "container" as const, name: ct.Names[0]?.replace(/^\//, "") ?? ct.Id.slice(0, 12) }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    ],
+  } satisfies LogsListResponse);
+});
+
+api.get("/logs/tail", async (c) => {
+  const kind = c.req.query("kind");
+  const name = c.req.query("name") ?? "";
+  const lines = Math.min(Math.max(Number(c.req.query("lines") ?? 200), 10), 1000);
+  if (!name || (kind !== "file" && kind !== "container")) return c.json({ error: "bad request" }, 400);
+  if (kind === "file") {
+    return c.json({ kind, name, lines: await tailLogFile(name, lines) } satisfies LogTailResponse);
+  }
+  const containers = await listContainers();
+  const match = containers.find((ct) => ct.Names[0]?.replace(/^\//, "") === name);
+  if (!match) return c.json({ error: "unknown container" }, 404);
+  return c.json({ kind, name, lines: await containerLogs(match.Id, lines) } satisfies LogTailResponse);
+});
+
+interface ArrHistoryRecord {
+  eventType?: string;
+  date?: string;
+  sourceTitle?: string;
+  series?: { title?: string };
+  episode?: { seasonNumber?: number; episodeNumber?: number };
+  movie?: { title?: string };
+  data?: { droppedPath?: string };
+}
+
+interface SabHistoryData {
+  history?: { slots?: { name?: string; status?: string; completed?: number; size?: string }[] };
+}
+
+const ARR_EVENT_LABELS: Record<string, string> = {
+  grabbed: "grabbed",
+  downloadFolderImported: "imported",
+  downloadFailed: "failed",
+  episodeFileDeleted: "deleted",
+  movieFileDeleted: "deleted",
+  episodeFileRenamed: "renamed",
+  movieFileRenamed: "renamed",
+  downloadIgnored: "ignored",
+};
+
+api.get("/history", async (c) => {
+  const [sonarr, radarr, sab] = await Promise.all([
+    arrGet<{ records?: ArrHistoryRecord[] }>("sonarr", "/history", {
+      pageSize: 15,
+      sortKey: "date",
+      sortDirection: "descending",
+      includeSeries: true,
+      includeEpisode: true,
+    }).catch(() => null),
+    arrGet<{ records?: ArrHistoryRecord[] }>("radarr", "/history", {
+      pageSize: 15,
+      sortKey: "date",
+      sortDirection: "descending",
+      includeMovie: true,
+    }).catch(() => null),
+    sabApi<SabHistoryData>({ mode: "history", limit: 15 }).catch(() => null),
+  ]);
+
+  const entries: HistoryEntry[] = [
+    ...(sonarr?.records ?? []).map(
+      (r): HistoryEntry => ({
+        source: "sonarr",
+        title: r.series?.title ?? r.sourceTitle ?? "Unknown",
+        event: ARR_EVENT_LABELS[r.eventType ?? ""] ?? (r.eventType || "unknown"),
+        date: r.date ?? "",
+        detail: r.episode ? se(r.episode.seasonNumber, r.episode.episodeNumber) : undefined,
+      }),
+    ),
+    ...(radarr?.records ?? []).map(
+      (r): HistoryEntry => ({
+        source: "radarr",
+        title: r.movie?.title ?? r.sourceTitle ?? "Unknown",
+        event: ARR_EVENT_LABELS[r.eventType ?? ""] ?? (r.eventType || "unknown"),
+        date: r.date ?? "",
+      }),
+    ),
+    ...(sab?.history?.slots ?? []).map(
+      (s): HistoryEntry => ({
+        source: "sabnzbd",
+        title: s.name ?? "Unknown",
+        event: (s.status ?? "unknown").toLowerCase(),
+        date: s.completed ? new Date(s.completed * 1000).toISOString() : "",
+        detail: s.size,
+      }),
+    ),
+  ]
+    .filter((e) => e.date)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 30);
+
+  return c.json({ entries } satisfies HistoryResponse);
+});
+
+api.get("/speed", (c) => c.json({ samples: getSpeedSamples() } satisfies SpeedHistoryResponse));
+
+api.get("/requests", async (c) => {
+  return c.json({ pending: await seerrPendingRequests() } satisfies RequestsResponse);
+});
+
+api.route("/actions", actions);

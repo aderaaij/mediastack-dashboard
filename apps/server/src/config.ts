@@ -35,5 +35,8 @@ export const QBITTORRENT_PASSWORD = env("QBITTORRENT_PASSWORD");
 
 export const GLUETUN_PORT = port("GLUETUN_PORT", 8005);
 
+export const DOCKER_SOCK = env("DOCKER_SOCK", "/var/run/docker.sock");
+export const LOGS_DIR = env("LOGS_DIR", "/logs");
+
 export const serviceUrl = (servicePort: number, path: string): string =>
   `http://${NAS_HOST}:${servicePort}${path}`;

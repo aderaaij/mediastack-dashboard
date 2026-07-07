@@ -1,8 +1,12 @@
 import { useVpn } from "./api";
 import { StatusDot } from "./components/Panel";
 import { CalendarWidget } from "./components/widgets/CalendarWidget";
+import { ContainersWidget } from "./components/widgets/ContainersWidget";
 import { DiskWidget } from "./components/widgets/DiskWidget";
+import { HistoryWidget } from "./components/widgets/HistoryWidget";
+import { LogsWidget } from "./components/widgets/LogsWidget";
 import { QueueWidget } from "./components/widgets/QueueWidget";
+import { RequestsWidget } from "./components/widgets/RequestsWidget";
 import { ServicesWidget } from "./components/widgets/ServicesWidget";
 import { SweepWidget } from "./components/widgets/SweepWidget";
 import { VpnWidget } from "./components/widgets/VpnWidget";
@@ -34,7 +38,11 @@ export function App() {
         <SweepWidget className="col-span-12 md:col-span-12 xl:col-span-4" order={3} />
         <QueueWidget className="col-span-12 xl:col-span-7" order={4} />
         <ServicesWidget className="col-span-12 xl:col-span-5" order={5} />
-        <CalendarWidget className="col-span-12" order={6} />
+        <ContainersWidget className="col-span-12 xl:col-span-7" order={6} />
+        <HistoryWidget className="col-span-12 xl:col-span-5" order={7} />
+        <RequestsWidget className="col-span-12 xl:col-span-4" order={8} />
+        <CalendarWidget className="col-span-12 xl:col-span-8" order={9} />
+        <LogsWidget className="col-span-12" order={10} />
       </main>
     </div>
   );

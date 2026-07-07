@@ -3,6 +3,9 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { PORT, WEB_DIST } from "./config.js";
 import { api } from "./routes.js";
+import { startSpeedSampler } from "./speed.js";
+
+startSpeedSampler();
 
 const app = new Hono();
 
