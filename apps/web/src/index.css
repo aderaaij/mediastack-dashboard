@@ -1,0 +1,70 @@
+@import "tailwindcss";
+@import "@fontsource-variable/archivo";
+@import "@fontsource-variable/martian-mono";
+
+@theme {
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+  --font-mono: "Martian Mono Variable", ui-monospace, "SF Mono", monospace;
+
+  /* Ops-console surfaces & ink */
+  --color-page: #0b0d11;
+  --color-panel: #12151b;
+  --color-panel-2: #1a1e26;
+  --color-line: rgba(255, 255, 255, 0.07);
+  --color-ink: #eef1f6;
+  --color-ink-2: #9aa3b2;
+  --color-ink-3: #616b7d;
+
+  /* Single accent; status palette is reserved for state, never decoration */
+  --color-accent: #3987e5;
+  --color-good: #0ca30c;
+  --color-warn: #fab219;
+  --color-serious: #ec835a;
+  --color-critical: #d03b3b;
+}
+
+@layer base {
+  body {
+    @apply font-sans text-ink antialiased;
+    background:
+      radial-gradient(1100px 520px at 72% -12%, rgba(57, 135, 229, 0.09), transparent 62%),
+      var(--color-page);
+    min-height: 100vh;
+  }
+
+  /* Fine grain to keep the large dark fields from banding */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    pointer-events: none;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.35'/%3E%3C/svg%3E");
+  }
+
+  ::selection {
+    background: rgba(57, 135, 229, 0.35);
+  }
+}
+
+@keyframes panel-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.panel-enter {
+  animation: panel-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-enter {
+    animation: none;
+  }
+}

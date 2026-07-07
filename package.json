@@ -1,0 +1,12 @@
+{
+  "name": "mediastack-dashboard",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.12.1",
+  "scripts": {
+    "dev": "pnpm --parallel -r dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "start": "node apps/server/dist/index.js"
+  }
+}
